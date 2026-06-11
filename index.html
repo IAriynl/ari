@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Love You Heart</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    max-width: 100vw;
+    max-height: 100vh;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const SIZE = Math.min(window.innerWidth, window.innerHeight);
+canvas.width = SIZE;
+canvas.height = SIZE;
+
+const cx = SIZE / 2;
+const cy = SIZE / 2 + SIZE * 0.04;
+const SCALE = SIZE * 0.38;
+
+
+function hx(t) { return SCALE * 16 * Math.pow(Math.sin(t), 3) / 17; }
+function hy(t) { return -SCALE * (13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) / 17; }
+
+function buildHeartPath(numPoints) {
+  const raw = [];
+  for (let i = 0; i < numPoints; i++) {
+    const t = (i / numPoints) * Math.PI * 2;
+    raw.push({ x: hx(t), y: hy(t) });
+  }
+
+ 
+  const arcLen = [0];
+  for (let i = 1; i < numPoints; i++) {
+    const dx = raw[i].x - raw[i-1].x;
+    const dy = raw[i].y - raw[i-1].y;
+    arcLen.push(arcLen[i-1] + Math.hypot(dx, dy));
+  }
+  const totalLen = arcLen[arcLen.length - 1] + Math.hypot(raw[0].x - raw[numPoints-1].x, raw[0].y - raw[numPoints-1].y);
+
+ 
+  const evenly = [];
+  let j = 0;
+  for (let i = 0; i < numPoints; i++) {
+    const target = (i / numPoints) * totalLen;
+    while (j < arcLen.length - 1 && arcLen[j+1] < target) j++;
+    const t = arcLen[j+1] > arcLen[j] ? (target - arcLen[j]) / (arcLen[j+1] - arcLen[j]) : 0;
+    const p1 = raw[j], p2 = raw[(j+1) % numPoints];
+    evenly.push({
+      x: p1.x + (p2.x - p1.x) * t,
+      y: p1.y + (p2.y - p1.y) * t,
+    });
+  }
+
+ 
+  for (let i = 0; i < evenly.length; i++) {
+    const next = evenly[(i+1) % evenly.length];
+    const prev = evenly[(i - 1 + evenly.length) % evenly.length];
+    evenly[i].angle = Math.atan2(next.y - prev.y, next.x - prev.x);
+  }
+
+  return { points: evenly, totalLen };
+}
+
+const LAYERS = [
+  { shrink: 1.00, fontSize: SIZE * 0.028, speed: 0.0008,  color: 'rgba(255,180,210,1.0)',  shadow: 'rgba(255,100,160,0.9)', blur: 12 },
+  { shrink: 0.82, fontSize: SIZE * 0.025, speed: -0.0010, color: 'rgba(255,160,200,0.95)', shadow: 'rgba(255,80,140,0.7)',  blur: 8  },
+  { shrink: 0.64, fontSize: SIZE * 0.022, speed: 0.0013,  color: 'rgba(240,140,185,0.88)', shadow: 'rgba(220,60,120,0.6)',  blur: 6  },
+  { shrink: 0.46, fontSize: SIZE * 0.019, speed: -0.0015, color: 'rgba(220,120,170,0.80)', shadow: 'rgba(200,50,110,0.5)',  blur: 4  },
+];
+
+const TEXT = "Goh Khordam Rosa  ";
+
+const paths = LAYERS.map(l => {
+  const n = 1200;
+  const { points, totalLen } = buildHeartPath(n);
+  const scaled = points.map(p => ({ x: p.x * l.shrink, y: p.y * l.shrink, angle: p.angle }));
+  return { points: scaled, totalLen: totalLen * l.shrink };
+});
+
+const offsets = LAYERS.map(() => Math.random());
+
+function drawLayer(layerIdx, time) {
+  const layer = LAYERS[layerIdx];
+  const { points, totalLen } = paths[layerIdx];
+  const n = points.length;
+
+  ctx.font = `bold ${layer.fontSize}px Georgia, serif`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = layer.color;
+  ctx.shadowColor = layer.shadow;
+  ctx.shadowBlur = layer.blur;
+
+  const charW = layer.fontSize * 0.72;
+  const numChars = Math.floor(totalLen / charW);
+  const offset = (offsets[layerIdx] + time * layer.speed) % 1;
+
+  for (let i = 0; i < numChars; i++) {
+    const frac = ((i / numChars) + offset + 1) % 1;
+    const idx = Math.floor(frac * n);
+    const pt = points[idx];
+    const char = TEXT[i % TEXT.length];
+
+    ctx.save();
+    ctx.translate(cx + pt.x, cy + pt.y);
+    ctx.rotate(pt.angle);
+    ctx.fillText(char, 0, 0);
+    ctx.restore();
+  }
+}
+
+let frame = 0;
+function draw() {
+  ctx.clearRect(0, 0, SIZE, SIZE);
+
+  
+  ctx.save();
+  ctx.shadowColor = 'rgba(255, 80, 130, 0.12)';
+  ctx.shadowBlur = SIZE * 0.1;
+  ctx.restore();
+
+  for (let i = LAYERS.length - 1; i >= 0; i--) {
+    drawLayer(i, frame);
+  }
+
+  frame++;
+  requestAnimationFrame(draw);
+}
+
+draw();
+</script>
+</body>
+</html>
